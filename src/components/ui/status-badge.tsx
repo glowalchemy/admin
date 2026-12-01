@@ -21,6 +21,10 @@ const statusStyles: Record<string, string> = {
   delivered: 'bg-success/10 text-success border-success/20',
   returned: 'bg-destructive/10 text-destructive border-destructive/20',
   cancelled: 'bg-destructive/10 text-destructive border-destructive/20',
+  failed: 'bg-destructive/10 text-destructive border-destructive/20',
+  creating: 'bg-warning/10 text-warning border-warning/20',
+  return_initiated: 'bg-warning/10 text-warning border-warning/20',
+  return_in_transit: 'bg-accent/10 text-accent border-accent/20',
 };
 
 export function StatusBadge({ status, className }: StatusBadgeProps) {

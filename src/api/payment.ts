@@ -297,3 +297,86 @@ export const paymentAPI = {
     }
   },
 };
+
+// Shiprocket shipping management (admin shipping router)
+const shippingAPI = {
+  getServiceability: async (orderId: string, cod = false) => {
+    const response = await axios.get(`${API_BASE_URL}/admin/shipping/orders/${orderId}/serviceability`, {
+      headers: authHeaders(),
+      params: { cod: cod ? 1 : 0 },
+    });
+    return response.data;
+  },
+
+  createShipment: async (orderId: string, opts?: { courierId?: number; autoAssignAwb?: boolean; schedulePickup?: boolean }) => {
+    const response = await axios.post(`${API_BASE_URL}/admin/shipping/orders/${orderId}/shipments`, opts || {}, {
+      headers: authHeaders(),
+    });
+    return response.data;
+  },
+
+  listShipments: async (orderId: string) => {
+    const response = await axios.get(`${API_BASE_URL}/admin/shipping/orders/${orderId}/shipments`, {
+      headers: authHeaders(),
+    });
+    return response.data;
+  },
+
+  assignAwb: async (shipmentId: string, courierId?: number) => {
+    const response = await axios.post(`${API_BASE_URL}/admin/shipping/shipments/${shipmentId}/assign-awb`, { courierId }, {
+      headers: authHeaders(),
+    });
+    return response.data;
+  },
+
+  schedulePickup: async (shipmentId: string) => {
+    const response = await axios.post(`${API_BASE_URL}/admin/shipping/shipments/${shipmentId}/pickup`, {}, {
+      headers: authHeaders(),
+    });
+    return response.data;
+  },
+
+  getLabel: async (shipmentId: string) => {
+    const response = await axios.get(`${API_BASE_URL}/admin/shipping/shipments/${shipmentId}/label`, {
+      headers: authHeaders(),
+    });
+    return response.data;
+  },
+
+  getManifest: async (shipmentId: string) => {
+    const response = await axios.get(`${API_BASE_URL}/admin/shipping/shipments/${shipmentId}/manifest`, {
+      headers: authHeaders(),
+    });
+    return response.data;
+  },
+
+  trackShipment: async (shipmentId: string) => {
+    const response = await axios.get(`${API_BASE_URL}/admin/shipping/shipments/${shipmentId}/track`, {
+      headers: authHeaders(),
+    });
+    return response.data;
+  },
+
+  cancelShipment: async (shipmentId: string) => {
+    const response = await axios.post(`${API_BASE_URL}/admin/shipping/shipments/${shipmentId}/cancel`, {}, {
+      headers: authHeaders(),
+    });
+    return response.data;
+  },
+
+  createReturn: async (orderId: string) => {
+    const response = await axios.post(`${API_BASE_URL}/admin/shipping/orders/${orderId}/return`, {}, {
+      headers: authHeaders(),
+    });
+    return response.data;
+  },
+
+  syncAwb: async (shipmentId: string) => {
+    const response = await axios.post(`${API_BASE_URL}/admin/shipping/shipments/${shipmentId}/sync-awb`, {}, {
+      headers: authHeaders(),
+    });
+    return response.data;
+  },
+};
+
+export { shippingAPI };

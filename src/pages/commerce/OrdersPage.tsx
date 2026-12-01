@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Search, Eye, Package, Clock, Truck, CheckCircle, RotateCcw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { ordersAPI } from '@/api/support';
+import { shippingAPI } from '@/api/payment';
 import { io } from 'socket.io-client';
 import { resolveSocketOrigin } from '@/lib/apiClient';
 
@@ -73,6 +74,19 @@ type OrderDetail = {
     payerVpa?: string;
     status?: string;
   } | null;
+  trackingNumber?: string;
+  courierName?: string;
+  trackingUrl?: string;
+  shipment?: {
+    id: string;
+    shiprocketOrderId?: string;
+    awbNumber?: string;
+    courierName?: string;
+    status?: string;
+    trackingUrl?: string;
+    estimatedDelivery?: string;
+    eventHistory?: Array<{ status?: string; at?: string }>;
+  } | null;
   refundRequest?: {
     id: string;
     status: string;
@@ -124,6 +138,8 @@ const OrdersPage = () => {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [selectedOrderDetails, setSelectedOrderDetails] = useState<OrderDetail | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [shipAction, setShipAction] = useState<string | null>(null);
+  const [courierIdInput, setCourierIdInput] = useState('');
 
   const selectedOrderRef = useRef<Order | null>(null);
   const detailsRefreshInFlightRef = useRef(false);
@@ -485,6 +501,183 @@ const OrdersPage = () => {
     }
   };
 
+  const refreshOrderDetails = async (orderId: string) => {
+    try {
+      const response = await ordersAPI.getOrder(orderId);
+      if (response?.success && response?.data) {
+        setSelectedOrderDetails(response.data as OrderDetail);
+      }
+    } catch (_e) {
+      // ignore
+    }
+  };
+
+  const digUrl = (obj: any): string => {
+    if (!obj) return '';
+    const candidates = [
+      obj?.data?.label_url,
+      obj?.data?.response?.label_url,
+      obj?.data?.manifest_url,
+      obj?.data?.response?.manifest_url,
+      obj?.label_url,
+      obj?.manifest_url,
+      obj?.data?.awb_tracking_url,
+    ];
+    for (const c of candidates) {
+      if (typeof c === 'string' && c.trim()) return c.trim();
+      if (Array.isArray(c)) {
+        const first = c.find((x) => typeof x === 'string' && x.trim());
+        if (first) return first.trim();
+      }
+    }
+    return '';
+  };
+
+  const runShipAction = async (key: string, fn: () => Promise<any>, successMsg?: string) => {
+    if (!selectedOrder) return;
+    if (shipAction) return; // prevent duplicate submissions
+    try {
+      setShipAction(key);
+      const resp = await fn();
+      if (resp && resp.success === false) {
+        throw new Error(resp.message || 'Shipping action failed');
+      }
+      toast({ title: 'Success', description: successMsg || 'Shipping action completed' });
+      await refreshOrderDetails(selectedOrder.id);
+      await loadOrders();
+    } catch (error) {
+      const err: any = error;
+      const msg =
+        err?.response?.data?.message ||
+        err?.response?.data?.detail ||
+        err?.message ||
+        'Shipping action failed';
+      toast({ title: 'Error', description: String(msg), variant: 'destructive' });
+    } finally {
+      setShipAction(null);
+    }
+  };
+
+  const handleLabel = async () => {
+    const shipmentId = String(selectedOrderDetails?.shipment?.id || '');
+    if (!shipmentId) return;
+    try {
+      setShipAction('label');
+      const resp = await shippingAPI.getLabel(shipmentId);
+      const url = digUrl(resp);
+      if (url) {
+        window.open(url, '_blank', 'noopener');
+        toast({ title: 'Label ready', description: 'Label URL opened in a new tab.' });
+      } else {
+        toast({ title: 'Label generated', description: 'No label URL in response — check Shiprocket dashboard.' });
+      }
+      await refreshOrderDetails(selectedOrder!.id);
+    } catch (error) {
+      const err: any = error;
+      toast({ title: 'Error', description: String(err?.response?.data?.message || err?.message || 'Label generation failed'), variant: 'destructive' });
+    } finally {
+      setShipAction(null);
+    }
+  };
+
+  const handleManifest = async () => {
+    const shipmentId = String(selectedOrderDetails?.shipment?.id || '');
+    if (!shipmentId) return;
+    try {
+      setShipAction('manifest');
+      const resp = await shippingAPI.getManifest(shipmentId);
+      const url = digUrl(resp);
+      if (url) {
+        window.open(url, '_blank', 'noopener');
+        toast({ title: 'Manifest ready', description: 'Manifest URL opened in a new tab.' });
+      } else {
+        toast({ title: 'Manifest generated', description: 'No manifest URL in response — check Shiprocket dashboard.' });
+      }
+      await refreshOrderDetails(selectedOrder!.id);
+    } catch (error) {
+      const err: any = error;
+      toast({ title: 'Error', description: String(err?.response?.data?.message || err?.message || 'Manifest generation failed'), variant: 'destructive' });
+    } finally {
+      setShipAction(null);
+    }
+  };
+
+  const handleCreateShipment = () => {
+    if (!selectedOrder) return;
+    runShipAction(
+      'create-shipment',
+      () => shippingAPI.createShipment(selectedOrder.id, { autoAssignAwb: false, schedulePickup: false }),
+      'Shipment created',
+    );
+  };
+
+  const handleAssignAwb = () => {
+    const shipmentId = String(selectedOrderDetails?.shipment?.id || '');
+    if (!shipmentId) return;
+    const courierId = Number(courierIdInput);
+    if (!Number.isFinite(courierId) || courierId <= 0) {
+      toast({ title: 'Courier ID required', description: 'Enter the Shiprocket courier company id.', variant: 'destructive' });
+      return;
+    }
+    runShipAction(
+      'assign-awb',
+      () => shippingAPI.assignAwb(shipmentId, courierId),
+      'AWB assigned',
+    );
+  };
+
+  const handleSchedulePickup = () => {
+    const shipmentId = String(selectedOrderDetails?.shipment?.id || '');
+    if (!shipmentId) return;
+    if (!window.confirm('Schedule a pickup for this shipment with Shiprocket?')) return;
+    runShipAction(
+      'pickup',
+      () => shippingAPI.schedulePickup(shipmentId),
+      'Pickup scheduled',
+    );
+  };
+
+  const handleCancelShipment = () => {
+    const shipmentId = String(selectedOrderDetails?.shipment?.id || '');
+    if (!shipmentId) return;
+    if (!window.confirm('Cancel this shipment at Shiprocket? This cannot be undone once picked up.')) return;
+    runShipAction(
+      'cancel-shipment',
+      () => shippingAPI.cancelShipment(shipmentId),
+      'Shipment cancelled',
+    );
+  };
+
+  const handleCreateReturn = () => {
+    if (!selectedOrder) return;
+    if (!window.confirm('Create a return shipment at Shiprocket for this order?')) return;
+    runShipAction(
+      'return',
+      () => shippingAPI.createReturn(selectedOrder.id),
+      'Return shipment created',
+    );
+  };
+
+  const handleSyncTracking = () => {
+    const shipmentId = String(selectedOrderDetails?.shipment?.id || '');
+    if (!shipmentId) return;
+    runShipAction(
+      'sync',
+      () => shippingAPI.syncAwb(shipmentId),
+      'Tracking synced',
+    );
+  };
+
+  const shipment = selectedOrderDetails?.shipment;
+  const shipmentStatus = String(shipment?.status || '').toLowerCase();
+  const canAssignAwb = !!shipment && ['new', 'processing', 'failed', 'creating'].includes(shipmentStatus) && !shipment?.awbNumber;
+  const canPickup = !!shipment && !!shipment?.awbNumber && !['delivered', 'cancelled', 'returned'].includes(shipmentStatus);
+  const canLabel = canPickup;
+  const canManifest = canPickup;
+  const canCancelShipment = !!shipment && !['delivered', 'cancelled', 'returned'].includes(shipmentStatus);
+  const canReturn = !!shipment?.awbNumber && ['shipped', 'delivered'].includes(shipmentStatus);
+  const busy = shipAction !== null;
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -802,6 +995,107 @@ const OrdersPage = () => {
                   </div>
                 ) : (
                   <div className="text-sm text-muted-foreground">No items found</div>
+                )}
+              </div>
+
+              <div className="space-y-2 rounded-md border p-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium">Shipping (Shiprocket)</p>
+                  {shipment?.status ? (
+                    <StatusBadge status={shipment.status} />
+                  ) : null}
+                </div>
+
+                {!shipment ? (
+                  <div className="space-y-2">
+                    <p className="text-xs text-muted-foreground">
+                      No shipment exists for this order yet.
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={handleCreateShipment}
+                    >
+                      {shipAction === 'create-shipment' ? 'Creating...' : 'Create Shipment'}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid gap-2 text-sm md:grid-cols-2">
+                      <div>
+                        <span className="text-muted-foreground">AWB: </span>
+                        <span className="font-medium">{shipment.awbNumber || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">Courier: </span>
+                        <span className="font-medium">{shipment.courierName || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">Shiprocket Order: </span>
+                        <span className="font-medium">{shipment.shiprocketOrderId || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">Est. Delivery: </span>
+                        <span className="font-medium">{shipment.estimatedDelivery || '—'}</span>
+                      </div>
+                    </div>
+
+                    {shipment.trackingUrl ? (
+                      <a
+                        href={shipment.trackingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-primary underline"
+                      >
+                        Track on courier website
+                      </a>
+                    ) : null}
+
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="outline" disabled={busy} onClick={handleSyncTracking}>
+                        {shipAction === 'sync' ? 'Syncing...' : 'Sync Tracking'}
+                      </Button>
+                      {canAssignAwb ? (
+                        <>
+                          <Input
+                            className="h-8 w-28"
+                            placeholder="Courier ID"
+                            value={courierIdInput}
+                            onChange={(e) => setCourierIdInput(e.target.value)}
+                          />
+                          <Button size="sm" variant="outline" disabled={busy} onClick={handleAssignAwb}>
+                            {shipAction === 'assign-awb' ? 'Assigning...' : 'Assign AWB'}
+                          </Button>
+                        </>
+                      ) : null}
+                      {canPickup ? (
+                        <Button size="sm" variant="outline" disabled={busy} onClick={handleSchedulePickup}>
+                          {shipAction === 'pickup' ? 'Scheduling...' : 'Schedule Pickup'}
+                        </Button>
+                      ) : null}
+                      {canLabel ? (
+                        <Button size="sm" variant="outline" disabled={busy} onClick={handleLabel}>
+                          {shipAction === 'label' ? 'Generating...' : 'Label'}
+                        </Button>
+                      ) : null}
+                      {canManifest ? (
+                        <Button size="sm" variant="outline" disabled={busy} onClick={handleManifest}>
+                          {shipAction === 'manifest' ? 'Generating...' : 'Manifest'}
+                        </Button>
+                      ) : null}
+                      {canReturn ? (
+                        <Button size="sm" variant="outline" disabled={busy} onClick={handleCreateReturn}>
+                          {shipAction === 'return' ? 'Creating...' : 'Create Return'}
+                        </Button>
+                      ) : null}
+                      {canCancelShipment ? (
+                        <Button size="sm" variant="destructive" disabled={busy} onClick={handleCancelShipment}>
+                          {shipAction === 'cancel-shipment' ? 'Cancelling...' : 'Cancel Shipment'}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
                 )}
               </div>
 
