@@ -12,7 +12,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { FileText, Plus, Calendar as CalendarIcon, Download, Trash2, Play, Edit, Eye } from 'lucide-react';
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
-import { cn } from '@/lib/utils';
+import { cn, apiErrorMessage, payloadErrorMessage } from '@/lib/utils';
 import axios from 'axios';
 
 interface Report {
@@ -116,7 +116,7 @@ const ReportBuilder = () => {
         const savedPayload = savedRes.data;
 
         if (!typesPayload?.success || !typesPayload?.data) {
-          throw new Error(typesPayload?.message || typesPayload?.error || 'Failed to load report types');
+          throw new Error(payloadErrorMessage(typesPayload, 'Failed to load report types'));
         }
 
         if (!cancelled) {
@@ -133,7 +133,7 @@ const ReportBuilder = () => {
           setTypes([]);
           setMetricOptions([]);
           setSavedReports([]);
-          setNotice(e?.response?.data?.message || e?.response?.data?.error || e?.message || 'Unable to fetch report data');
+          setNotice(apiErrorMessage(e, 'Unable to fetch report data'));
         }
       }
     };
@@ -186,7 +186,7 @@ const ReportBuilder = () => {
 
     const payload = response.data;
     if (!payload?.success || !payload?.data) {
-      throw new Error(payload?.message || payload?.error || 'Failed to generate report');
+      throw new Error(payloadErrorMessage(payload, 'Failed to generate report'));
     }
 
     return payload.data;

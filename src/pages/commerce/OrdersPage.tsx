@@ -13,6 +13,7 @@ import { ordersAPI } from '@/api/support';
 import { shippingAPI } from '@/api/payment';
 import { io } from 'socket.io-client';
 import { resolveSocketOrigin } from '@/lib/apiClient';
+import { apiErrorMessage } from '@/lib/utils';
 
 interface Order {
   id: string;
@@ -472,11 +473,7 @@ const OrdersPage = () => {
     } catch (error) {
       console.error('Bulk accept error:', error);
       const err: any = error;
-      const msg =
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        err?.message ||
-        'Failed to accept orders';
+      const msg = apiErrorMessage(err, 'Failed to accept orders');
       toast({ title: 'Error', description: String(msg), variant: 'destructive' });
     } finally {
       setBulkLoading(false);
@@ -494,7 +491,7 @@ const OrdersPage = () => {
       await downloadCombinedReceipts(ids);
     } catch (error) {
       const err: any = error;
-      const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message || 'Failed to download receipts';
+      const msg = apiErrorMessage(err, 'Failed to download receipts');
       toast({ title: 'Error', description: String(msg), variant: 'destructive' });
     } finally {
       setBulkLoading(false);
@@ -833,7 +830,7 @@ const OrdersPage = () => {
                       await downloadOrderReceipt(selectedOrder.id);
                     } catch (error) {
                       const err: any = error;
-                      const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message || 'Failed to download receipt';
+                      const msg = apiErrorMessage(err, 'Failed to download receipt');
                       toast({ title: 'Error', description: String(msg), variant: 'destructive' });
                     }
                   }}

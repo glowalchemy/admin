@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { useToast } from '@/hooks/use-toast';
 import axios from 'axios';
+import { apiErrorMessage, payloadErrorMessage } from '@/lib/utils';
 
 type RealtimePayload = {
   success: boolean;
@@ -83,7 +84,7 @@ const RealTimeAnalytics = () => {
 
       const payload = response.data;
       if (!payload?.success || !payload?.data) {
-        throw new Error(payload?.message || payload?.error || 'Failed to load realtime analytics');
+        throw new Error(payloadErrorMessage(payload, 'Failed to load realtime analytics'));
       }
 
       setNotice(payload.message || (payload.data?.meta?.notices ?? []).join(' '));
@@ -97,7 +98,7 @@ const RealTimeAnalytics = () => {
       if (status === 404) {
         setError('Real-time analytics not available');
       } else {
-        setError(e?.response?.data?.message || e?.response?.data?.error || e?.message || 'Unable to fetch live analytics');
+        setError(apiErrorMessage(e, 'Unable to fetch live analytics'));
       }
     } finally {
       setIsLoading(false);

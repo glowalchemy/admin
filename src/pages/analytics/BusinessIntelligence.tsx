@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Brain, Lightbulb, TrendingUp, AlertTriangle, Target, Zap, MapPin, Download } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import axios from 'axios';
+import { apiErrorMessage, payloadErrorMessage } from '@/lib/utils';
 import {
   BarChart,
   Bar,
@@ -86,7 +87,7 @@ const BusinessIntelligence = () => {
 
         const payload = response.data;
         if (!payload?.success || !payload?.data) {
-          throw new Error(payload?.message || payload?.error || 'Failed to load business intelligence');
+          throw new Error(payloadErrorMessage(payload, 'Failed to load business intelligence'));
         }
 
         if (!cancelled) setNotice(payload.message || (payload.data?.meta?.notices ?? []).join(' '));
@@ -97,7 +98,7 @@ const BusinessIntelligence = () => {
         const msg =
           status === 404
             ? 'Business Intelligence data not available'
-            : e?.response?.data?.message || e?.response?.data?.error || e?.message || 'Failed to load business intelligence';
+            : apiErrorMessage(e, 'Failed to load business intelligence');
         if (!cancelled) {
           setError(msg);
           setData(null);

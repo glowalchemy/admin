@@ -13,6 +13,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 
 import { API_ORIGIN } from "@/lib/apiClient";
+import { apiErrorMessage } from '@/lib/utils';
 const API_BASE_URL = `${API_ORIGIN}/api`;
 const api = axios.create({ baseURL: String(API_BASE_URL).replace(/\/$/, '') });
 
@@ -137,7 +138,7 @@ const UsersManagementPage = () => {
       );
     } catch (error: any) {
       setUsers([]);
-      setUsersError(error?.response?.data?.error || error?.response?.data?.message || error?.message || 'Failed to fetch users');
+      setUsersError(apiErrorMessage(error, 'Failed to fetch users'));
     } finally {
       setIsLoadingUsers(false);
     }

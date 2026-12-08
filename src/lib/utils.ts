@@ -5,6 +5,39 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/**
+ * Extracts a human-readable message from an API/axios error.
+ * The backend error envelope is { success:false, message, error:{code,message,requestId} },
+ * but older endpoints may return `error` as a plain string — handle both.
+ * Never returns an object, so it is safe to render in JSX/toasts.
+ */
+export function apiErrorMessage(error: unknown, fallback = 'Something went wrong'): string {
+  const err = error as {
+    response?: { data?: unknown };
+    message?: unknown;
+  } | null | undefined;
+  const fromPayload = payloadErrorMessage(err?.response?.data, '');
+  if (fromPayload) return fromPayload;
+  return typeof err?.message === 'string' && err.message.trim() ? err.message : fallback;
+}
+
+/**
+ * Same extraction for a raw response payload (not wrapped in an axios error):
+ * handles { message } and { error: "..." } or { error: { message } }.
+ */
+export function payloadErrorMessage(payload: unknown, fallback = 'Something went wrong'): string {
+  const p = payload as { message?: unknown; error?: unknown } | null | undefined;
+  const rawError = p?.error;
+  const candidates: unknown[] = [
+    p?.message,
+    typeof rawError === 'string' ? rawError : (rawError as { message?: unknown } | null | undefined)?.message,
+  ];
+  for (const c of candidates) {
+    if (typeof c === 'string' && c.trim()) return c;
+  }
+  return fallback;
+}
+
 export function formatMoney(amount: number | string | undefined): string {
   const num = Number(amount ?? 0);
   return new Intl.NumberFormat('en-IN', {

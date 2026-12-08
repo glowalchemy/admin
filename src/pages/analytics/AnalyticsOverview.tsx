@@ -21,7 +21,7 @@ import {
 } from 'recharts';
 import axios from 'axios';
 import { exportToCSV } from '@/lib/mockData';
-import { cn } from '@/lib/utils';
+import { cn, apiErrorMessage, payloadErrorMessage } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 
 type AnalyticsOverviewPayload = {
@@ -102,12 +102,12 @@ const AnalyticsOverview = () => {
 
         const payload = response.data;
         if (!payload?.success || !payload?.data) {
-          throw new Error(payload?.message || payload?.error || 'Failed to load analytics overview');
+          throw new Error(payloadErrorMessage(payload, 'Failed to load analytics overview'));
         }
 
         if (!cancelled) setAnalytics(payload.data);
       } catch (e: any) {
-        const msg = e?.response?.data?.message || e?.response?.data?.error || e?.message || 'Failed to load analytics overview';
+        const msg = apiErrorMessage(e, 'Failed to load analytics overview');
         if (!cancelled) {
           setError(msg);
           setAnalytics(null);

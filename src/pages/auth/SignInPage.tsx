@@ -8,6 +8,7 @@ import { Zap, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import axios from 'axios';
 import { getBrandDisplayName, getBrandSlug } from '@/lib/brand';
+import { apiErrorMessage } from '@/lib/utils';
 
 const SignInPage = () => {
   const navigate = useNavigate();
@@ -28,7 +29,11 @@ const SignInPage = () => {
       const admin = payload?.data?.admin ?? payload?.admin ?? payload?.data?.user ?? payload?.user;
 
       if (!token) {
-        throw new Error(payload?.error || payload?.message || 'Login failed');
+        const payloadError = payload?.error;
+        const payloadMessage =
+          (typeof payloadError === 'string' ? payloadError : payloadError?.message) ||
+          payload?.message;
+        throw new Error(payloadMessage || 'Login failed');
       }
 
       localStorage.setItem('token', token);
@@ -39,10 +44,10 @@ const SignInPage = () => {
       toast({ title: 'Welcome back!', description: 'Logged in successfully' });
       navigate('/');
     } catch (error) {
-      const err = error as { response?: { data?: { error?: string; message?: string } }; message?: string };
+      const err = error as Parameters<typeof apiErrorMessage>[0];
       toast({
         title: 'Login Failed',
-        description: err?.response?.data?.error || err?.response?.data?.message || err?.message || 'Invalid email or password',
+        description: apiErrorMessage(err, 'Invalid email or password'),
         variant: 'destructive',
       });
     } finally {

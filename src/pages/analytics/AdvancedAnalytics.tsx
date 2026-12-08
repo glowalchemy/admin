@@ -19,6 +19,7 @@ import {
 import { exportToCSV } from '@/lib/mockData';
 import { useToast } from '@/hooks/use-toast';
 import axios from 'axios';
+import { apiErrorMessage, payloadErrorMessage } from '@/lib/utils';
 
 type AdvancedAnalyticsPayload = {
   success: boolean;
@@ -78,12 +79,12 @@ const AdvancedAnalytics = () => {
 
         const payload = response.data;
         if (!payload?.success || !payload?.data) {
-          throw new Error(payload?.message || payload?.error || 'Failed to load advanced analytics');
+          throw new Error(payloadErrorMessage(payload, 'Failed to load advanced analytics'));
         }
 
         if (!cancelled) setData(payload.data);
       } catch (e: any) {
-        const msg = e?.response?.data?.message || e?.response?.data?.error || e?.message || 'Failed to load advanced analytics';
+        const msg = apiErrorMessage(e, 'Failed to load advanced analytics');
         if (!cancelled) {
           setError(msg);
           setData(null);

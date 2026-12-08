@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Search, Filter, CreditCard, Calendar, User, IndianRupee, ExternalLink, RefreshCw, Download, Truck } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { paymentAPI, type PaymentTransaction } from '@/api/payment';
+import { payloadErrorMessage } from '@/lib/utils';
 
 type Payment = PaymentTransaction;
 
@@ -98,7 +99,7 @@ const PaymentsManagementPage = () => {
           const txt = await blob.text();
           try {
             const parsed = JSON.parse(txt);
-            message = String(parsed?.message || parsed?.error || message);
+            message = payloadErrorMessage(parsed, message);
           } catch (_jsonErr) {
             message = txt || message;
           }

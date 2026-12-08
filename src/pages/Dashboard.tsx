@@ -25,6 +25,7 @@ import {
   Bar,
 } from 'recharts';
 import axios from 'axios';
+import { apiErrorMessage, payloadErrorMessage } from '@/lib/utils';
 
 type DashboardPeriod = 'today' | 'week' | 'month';
 
@@ -117,7 +118,7 @@ const Dashboard = () => {
 
         const payload = response.data;
         if (!payload?.success || !payload?.data) {
-          throw new Error(payload?.message || payload?.error || 'Failed to load dashboard');
+          throw new Error(payloadErrorMessage(payload, 'Failed to load dashboard'));
         }
 
         const backend = payload.data;
@@ -201,7 +202,7 @@ const Dashboard = () => {
 
         if (!cancelled) setData(formatted);
       } catch (e: any) {
-        const msg = e?.response?.data?.message || e?.response?.data?.error || e?.message || 'Failed to load dashboard';
+        const msg = apiErrorMessage(e, 'Failed to load dashboard');
         if (!cancelled) {
           setError(msg);
           setData(null);
