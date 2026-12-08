@@ -21,6 +21,42 @@ export function apiErrorMessage(error: unknown, fallback = 'Something went wrong
   return typeof err?.message === 'string' && err.message.trim() ? err.message : fallback;
 }
 
+function isPlainObjectValue(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+/**
+ * Deep-merge `override` onto `base` for form hydration.
+ * `undefined` means "not provided" and keeps the base value; every other
+ * value — including null, false, 0 and [] — is honoured. Plain objects merge
+ * recursively so partially populated API sections never wipe sibling keys.
+ */
+export function deepMergeDefined<T>(base: T, override: unknown): T {
+  if (override === undefined) return base;
+  if (isPlainObjectValue(base) && isPlainObjectValue(override)) {
+    const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+    for (const key of Object.keys(override)) {
+      out[key] = deepMergeDefined(out[key], override[key]);
+    }
+    return out as T;
+  }
+  return override as T;
+}
+
+/** Structural equality for plain JSON-ish values (objects, arrays, primitives). */
+export function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => deepEqual(v, b[i]));
+  }
+  if (isPlainObjectValue(a) && isPlainObjectValue(b)) {
+    const keysA = Object.keys(a);
+    const keysB = Object.keys(b);
+    return keysA.length === keysB.length && keysA.every((k) => deepEqual(a[k], b[k]));
+  }
+  return false;
+}
+
 /**
  * Same extraction for a raw response payload (not wrapped in an axios error):
  * handles { message } and { error: "..." } or { error: { message } }.

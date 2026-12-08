@@ -39,6 +39,8 @@ import {
   useUpdateProductMutation,
 } from "@/features/products/queries";
 import type { ProductManagementFormValues } from "@/features/products/types";
+import type { ProductManagementResponse } from "@/features/products/api";
+import { apiErrorMessage, deepEqual, deepMergeDefined } from "@/lib/utils";
 
 import {
   ArrowLeft,
@@ -77,6 +79,35 @@ export default function ProductManagementPage() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [currentTab, setCurrentTab] = useState(0);
   const initialLoadRef = useRef(true);
+  const concurrencyTokenRef = useRef<string | undefined>(undefined);
+  const conflictsNotifiedRef = useRef(false);
+  // Top-level management sections that exist in the STORED product document
+  // (from _meta.storedSections). Sections absent here were never real data —
+  // if the user didn't touch them they must not be sent back on save, or
+  // UI defaults would be persisted as verified product information.
+  const storedSectionsRef = useRef<Set<string>>(new Set());
+
+  // Strip server metadata (_meta) and deep-merge the response over the form
+  // defaults so missing/partial management sections fall back to defaults
+  // instead of becoming undefined (which caused blank fields + validation
+  // errors and could not overwrite real data on save).
+  const hydrateForm = (data: ProductManagementResponse) => {
+    const { _meta, ...rest } = data as ProductManagementResponse & {
+      _meta?: { updatedAt?: string | null; conflicts?: unknown[]; storedSections?: string[] };
+    };
+    concurrencyTokenRef.current = typeof _meta?.updatedAt === "string" ? _meta.updatedAt : undefined;
+    storedSectionsRef.current = Array.isArray(_meta?.storedSections)
+      ? new Set(_meta.storedSections)
+      : new Set(Object.keys(rest).filter((k) => k in productManagementDefaults));
+    form.reset(deepMergeDefined(productManagementDefaults, rest));
+    if (!conflictsNotifiedRef.current && Array.isArray(_meta?.conflicts) && _meta.conflicts.length > 0) {
+      conflictsNotifiedRef.current = true;
+      toast({
+        title: "Data notice",
+        description: `${_meta.conflicts.length} field(s) differ between catalog and saved product data. Review before saving.`,
+      });
+    }
+  };
 
   // Jump to the tab that owns the first validation error and focus the field.
   const focusFirstError = (path: string | null) => {
@@ -133,20 +164,17 @@ export default function ProductManagementPage() {
   useEffect(() => {
     if (!isEditing) {
       form.reset(productManagementDefaults);
+      concurrencyTokenRef.current = undefined;
+      conflictsNotifiedRef.current = false;
+      storedSectionsRef.current = new Set(Object.keys(productManagementDefaults));
       return;
     }
 
     if (productQuery.data && initialLoadRef.current) {
       initialLoadRef.current = false;
-      form.reset({
-        ...productManagementDefaults,
-        ...productQuery.data,
-        shipping: {
-          ...productManagementDefaults.shipping,
-          ...(productQuery.data as any).shipping,
-        },
-      });
+      hydrateForm(productQuery.data);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form, isEditing, productQuery.data]);
 
   const categoryOptions = useMemo(() => {
@@ -198,7 +226,26 @@ export default function ProductManagementPage() {
     navigate("/commerce/products");
   };
 
+  // After a successful write the server's updatedAt changes; refresh the
+  // concurrency token without re-hydrating the form (which already holds the
+  // just-saved values).
+  const refreshConcurrencyToken = async () => {
+    try {
+      const res = await productQuery.refetch();
+      const meta = (res.data as ProductManagementResponse | undefined)?._meta;
+      if (typeof meta?.updatedAt === "string") concurrencyTokenRef.current = meta.updatedAt;
+    } catch {
+      // Token stays stale; the next save will surface a 409 conflict instead.
+    }
+  };
+
   const submit = async (intent: "draft" | "publish" | "update") => {
+    // Never allow saving an existing product whose data failed to hydrate —
+    // the form would contain defaults, not real values.
+    if (isEditing && !productQuery.data) {
+      toast({ title: "Cannot save", description: "Product data is not loaded. Reload the page and try again.", variant: "destructive" });
+      return;
+    }
     const ok = await form.trigger();
     if (!ok) {
       const firstPath = firstErrorPath(form.formState.errors);
@@ -214,36 +261,72 @@ export default function ProductManagementPage() {
 
     const values = form.getValues();
 
+    // For existing products, drop top-level sections that were never stored
+    // in the product's management blob AND are still identical to the form
+    // defaults. Sending them would persist placeholder defaults (empty spec
+    // rows, placeholder attribute sets, etc.) as real product data. Sections
+    // the user actually edited differ from defaults and are kept.
+    let payload = values;
+    if (isEditing) {
+      const stripped = { ...(values as unknown as Record<string, unknown>) };
+      const defaults = productManagementDefaults as unknown as Record<string, unknown>;
+      for (const key of Object.keys(productManagementDefaults)) {
+        if (!storedSectionsRef.current.has(key) && deepEqual(stripped[key], defaults[key])) {
+          delete stripped[key];
+        }
+      }
+      payload = stripped as unknown as ProductManagementFormValues;
+    }
+
     try {
       if (intent === "draft") {
-        const res = await saveDraftMutation.mutateAsync({ id, values });
+        const res = await saveDraftMutation.mutateAsync({ id, values: payload, expectedUpdatedAt: concurrencyTokenRef.current });
         toast({ title: "Draft saved", description: "Your changes were saved as draft." });
+        await refreshConcurrencyToken();
         if (!id) navigate(`/commerce/products/${res.id}`, { replace: true });
         return;
       }
 
       if (intent === "publish") {
-        const res = await publishMutation.mutateAsync({ id, values });
+        const res = await publishMutation.mutateAsync({ id, values: payload, expectedUpdatedAt: concurrencyTokenRef.current });
         toast({ title: "Published", description: "Product is now live (mock)." });
+        await refreshConcurrencyToken();
         if (!id) navigate(`/commerce/products/${res.id}`, { replace: true });
         return;
       }
 
       if (!id) {
-        const res = await publishMutation.mutateAsync({ id, values });
+        const res = await publishMutation.mutateAsync({ id, values: payload });
         toast({ title: "Published", description: "Product created & published (mock)." });
         navigate(`/commerce/products/${res.id}`, { replace: true });
         return;
       }
 
-      await updateMutation.mutateAsync({ id, values });
+      await updateMutation.mutateAsync({ id, values: payload, expectedUpdatedAt: concurrencyTokenRef.current });
       toast({ title: "Updated", description: "Product updated successfully." });
+      await refreshConcurrencyToken();
       // Reset form with submitted values to reflect new status
       form.reset(values);
     } catch (e: any) {
       const message = e?.message ?? "Please try again";
       const code = String(e?.code ?? "");
       const lower = message.toLowerCase();
+
+      // Concurrent modification: someone else saved first. Keep the user's
+      // unsaved edits in the form (no reset), but adopt the latest
+      // concurrency token so the next save is based on fresh server state.
+      if (e?.status === 409 || code === "CONCURRENT_MODIFICATION") {
+        toast({ title: "Conflict", description: message, variant: "destructive" });
+        try {
+          const res = await productQuery.refetch();
+          const meta = (res.data as ProductManagementResponse | undefined)?._meta;
+          if (typeof meta?.updatedAt === "string") concurrencyTokenRef.current = meta.updatedAt;
+          if (Array.isArray(meta?.storedSections)) storedSectionsRef.current = new Set(meta.storedSections);
+        } catch {
+          // Token stays stale; the next save will surface another 409.
+        }
+        return;
+      }
 
       // Map known backend errors onto the responsible field so the message
       // appears inline (and on the tab badge) instead of only in a toast.
@@ -287,11 +370,12 @@ export default function ProductManagementPage() {
 
   const reset = () => {
     if (isEditing && productQuery.data) {
-      form.reset(productQuery.data);
+      hydrateForm(productQuery.data);
       toast({ title: "Reset", description: "Reverted to last saved version." });
       return;
     }
     form.reset(productManagementDefaults);
+    concurrencyTokenRef.current = undefined;
     toast({ title: "Reset", description: "Cleared all fields." });
   };
 
@@ -315,6 +399,8 @@ export default function ProductManagementPage() {
   }
 
   if (productQuery.error) {
+    const err = productQuery.error as { status?: number } | null;
+    const notFound = err?.status === 404;
     return (
       <div className="space-y-4">
         <div className="flex items-center gap-3">
@@ -322,10 +408,31 @@ export default function ProductManagementPage() {
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold">Product not found</h1>
-            <p className="text-muted-foreground">The product you tried to edit does not exist.</p>
+            <h1 className="text-2xl font-bold">{notFound ? "Product not found" : "Failed to load product"}</h1>
+            <p className="text-muted-foreground">
+              {notFound
+                ? "The product you tried to edit does not exist."
+                : `${apiErrorMessage(productQuery.error, "The product could not be loaded.")} The edit form is disabled until the product loads successfully.`}
+            </p>
           </div>
         </div>
+        {!notFound ? (
+          <Button variant="outline" onClick={() => void productQuery.refetch()} className="gap-2">
+            <RefreshCcw className="h-4 w-4" />
+            Retry
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
+
+  // Editing mode requires hydrated data — never render an editable form of
+  // defaults for an existing product.
+  if (isEditing && !productQuery.data) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-9 w-72" />
+        <Skeleton className="h-[520px] w-full" />
       </div>
     );
   }

@@ -168,7 +168,7 @@ export function useSlugSuggestionsQuery(name: string, excludeId?: string, enable
 export function useSaveDraftMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { id?: string; values: ProductManagementFormValues }) => saveProductDraft(input),
+    mutationFn: (input: { id?: string; values: ProductManagementFormValues; expectedUpdatedAt?: string }) => saveProductDraft(input),
     onSuccess: async (res) => {
       await qc.invalidateQueries({ queryKey: keys.catalogProducts });
       await qc.invalidateQueries({ queryKey: keys.catalogProductsFull });
@@ -181,7 +181,7 @@ export function useSaveDraftMutation() {
 export function usePublishMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { id?: string; values: ProductManagementFormValues }) => publishProduct(input),
+    mutationFn: (input: { id?: string; values: ProductManagementFormValues; expectedUpdatedAt?: string }) => publishProduct(input),
     onSuccess: async (res) => {
       await qc.invalidateQueries({ queryKey: keys.catalogProducts });
       await qc.invalidateQueries({ queryKey: keys.catalogProductsFull });
@@ -194,7 +194,7 @@ export function usePublishMutation() {
 export function useUpdateProductMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { id: string; values: ProductManagementFormValues }) => updateProduct(input),
+    mutationFn: (input: { id: string; values: ProductManagementFormValues; expectedUpdatedAt?: string }) => updateProduct(input),
     onSuccess: async (res, variables) => {
       // Update the query cache directly with new values so form shows correct status
       qc.setQueryData(keys.product(res.id), variables.values);

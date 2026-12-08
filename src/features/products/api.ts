@@ -224,28 +224,37 @@ export async function getProductSlugSuggestions(name: string, excludeId?: string
   return requestJson<{ suggestions: string[] }>(`/api/admin/products/slug/suggestions?${params.toString()}`);
 }
 
-export async function getProductManagement(id: string) {
-  return requestJson<ProductManagementFormValues>(`/api/products/${id}/management`);
+export interface ProductManagementMeta {
+  updatedAt?: string | null;
+  managementUpdatedAt?: string | null;
+  conflicts?: { field: string; management: unknown; topLevel: unknown }[];
+  storedSections?: string[];
 }
 
-export async function saveProductDraft(input: { id?: string; values: ProductManagementFormValues }) {
+export type ProductManagementResponse = ProductManagementFormValues & { _meta?: ProductManagementMeta };
+
+export async function getProductManagement(id: string) {
+  return requestJson<ProductManagementResponse>(`/api/products/${id}/management`);
+}
+
+export async function saveProductDraft(input: { id?: string; values: ProductManagementFormValues; expectedUpdatedAt?: string }) {
   return requestJson<{ id: string }>("/api/products/draft", {
     method: "POST",
-    body: JSON.stringify({ id: input.id, values: input.values }),
+    body: JSON.stringify({ id: input.id, values: input.values, expectedUpdatedAt: input.expectedUpdatedAt }),
   });
 }
 
-export async function publishProduct(input: { id?: string; values: ProductManagementFormValues }) {
+export async function publishProduct(input: { id?: string; values: ProductManagementFormValues; expectedUpdatedAt?: string }) {
   return requestJson<{ id: string }>("/api/products/publish", {
     method: "POST",
-    body: JSON.stringify({ id: input.id, values: input.values }),
+    body: JSON.stringify({ id: input.id, values: input.values, expectedUpdatedAt: input.expectedUpdatedAt }),
   });
 }
 
-export async function updateProduct(input: { id: string; values: ProductManagementFormValues }) {
+export async function updateProduct(input: { id: string; values: ProductManagementFormValues; expectedUpdatedAt?: string }) {
   return requestJson<{ id: string }>(`/api/products/${input.id}`, {
     method: "PUT",
-    body: JSON.stringify({ values: input.values }),
+    body: JSON.stringify({ values: input.values, expectedUpdatedAt: input.expectedUpdatedAt }),
   });
 }
 
