@@ -23,8 +23,15 @@ export interface PaymentTransaction {
   amount: number;
   currency: string;
   paymentMethod: string;
-  status: 'pending' | 'processing' | 'completed' | 'failed' | 'refunded' | 'cancelled';
+  status: 'pending' | 'processing' | 'under_review' | 'completed' | 'failed' | 'expired' | 'partially_refunded' | 'refunded' | 'cancelled';
   transactionId?: string;
+  verifiedUTR?: string;
+  paymentReference?: string;
+  verificationStatus?: string;
+  verificationSource?: string;
+  reconciliationStatus?: string;
+  refundStatus?: string;
+  expiresAt?: string;
   upiId?: string;
   paymentMode?: string;
   payerVpa?: string;
@@ -43,6 +50,7 @@ export interface PaymentTransaction {
     courierName: string;
     trackingUrl: string;
     status: string;
+    shiprocketRawStatus?: string;
   } | null;
   createdAt: string;
   updatedAt: string;
@@ -375,6 +383,31 @@ const shippingAPI = {
     const response = await axios.post(`${API_BASE_URL}/admin/shipping/shipments/${shipmentId}/sync-awb`, {}, {
       headers: authHeaders(),
     });
+    return response.data;
+  },
+};
+
+export const directUpiAdminAPI = {
+  reconcile: async (
+    paymentId: string,
+    payload: { action: 'confirm' | 'reject'; utr?: string; confirmedAmount?: number; recipientVpa?: string; bankEvidence?: string; reason: string },
+  ) => {
+    const response = await axios.post(
+      `${API_BASE_URL}/admin/payments/direct-upi/${encodeURIComponent(paymentId)}/reconcile`,
+      payload,
+      { headers: authHeaders() },
+    );
+    return response.data;
+  },
+  refund: async (
+    paymentId: string,
+    payload: { amount: number; refundReference: string; reason: string },
+  ) => {
+    const response = await axios.post(
+      `${API_BASE_URL}/admin/payments/direct-upi/${encodeURIComponent(paymentId)}/refund`,
+      payload,
+      { headers: authHeaders() },
+    );
     return response.data;
   },
 };

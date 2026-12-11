@@ -9,7 +9,7 @@
 
 import axios from "axios";
 
-const envAny = import.meta.env || {};
+const envAny = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
 
 function stripSlashes(value: string): string {
   return value.replace(/\/+$/, "").replace(/\/api\/?$/, "");
@@ -48,8 +48,7 @@ export const apiClient = axios.create({
 
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
-  if (token) {
-    config.headers = config.headers || {};
+  if (token && config.headers) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;

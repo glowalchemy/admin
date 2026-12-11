@@ -185,7 +185,7 @@ export function AttributesTab() {
 
   useEffect(() => {
     if (derivedColors.length === 0) return;
-    const existing = Array.isArray(getValues("colorVariants")) ? (getValues("colorVariants") as unknown[]) : [];
+    const existing = Array.isArray(getValues("colorVariants")) ? (getValues("colorVariants") ?? []) : [];
     const existingByKey = new Map(existing.map((v) => [String(v?.color || ""), v]));
     const next = derivedColors.map((c) => {
       const colorName = c;
@@ -439,7 +439,7 @@ export function AttributesTab() {
                                     const merged = Array.from(new Set([...(current || []), nameRaw]));
                                     setValue(`attributes.sets.${idx}.values`, merged, { shouldDirty: true, shouldValidate: true });
 
-                                    const existing = Array.isArray(getValues("colorVariants")) ? (getValues("colorVariants") as unknown[]) : [];
+                                    const existing = Array.isArray(getValues("colorVariants")) ? (getValues("colorVariants") ?? []) : [];
                                     const foundIndex = existing.findIndex(
                                       (v) => String(v?.color || "") === key || String(v?.colorName || "").trim() === nameRaw
                                     );
@@ -616,7 +616,7 @@ export function AttributesTab() {
               </div>
 
               <div className="space-y-3">
-                {(Array.isArray(colorVariants) ? colorVariants : []).map((cv: Record<string, unknown>, idx: number) => (
+                {(Array.isArray(colorVariants) ? colorVariants : []).map((cv, idx: number) => (
                   <div key={String(cv?.color || idx)} className="rounded-xl border bg-background p-4 space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -636,7 +636,7 @@ export function AttributesTab() {
                         size="icon"
                         className="text-destructive hover:text-destructive hover:bg-destructive/10"
                         onClick={() => {
-                          const nextSets = [...(getValues("attributes.sets") as unknown[])];
+                          const nextSets = [...(getValues("attributes.sets") ?? [])];
                           const setIndex = nextSets.findIndex((s) => isColorAttribute(String(s?.name || "")));
                           if (setIndex >= 0) {
                             const colorName = String(cv?.colorName || "").trim();
@@ -655,7 +655,7 @@ export function AttributesTab() {
                             setValue("attributes.sets", nextSets, { shouldDirty: true, shouldValidate: true });
                           }
 
-                          const existingVariants = Array.isArray(getValues("colorVariants")) ? (getValues("colorVariants") as unknown[]) : [];
+                          const existingVariants = Array.isArray(getValues("colorVariants")) ? (getValues("colorVariants") ?? []) : [];
                           const targetName = String(cv?.colorName || "").trim();
                           const targetKey = normalizeColorKey(targetName || String(cv?.color || ""));
 
@@ -685,7 +685,7 @@ export function AttributesTab() {
                             const prevKey = normalizeColorKey(prevName || String(cv?.color || ""));
                             const nextKey = normalizeColorKey(nextName);
 
-                            const next = [...(getValues("colorVariants") as unknown[])];
+                            const next = [...(getValues("colorVariants") ?? [])];
                             next[idx] = {
                               ...next[idx],
                               colorName: nextName,
@@ -693,7 +693,7 @@ export function AttributesTab() {
                             };
                             setValue("colorVariants", next, { shouldDirty: true, shouldValidate: true });
 
-                            const nextSets = [...(getValues("attributes.sets") as unknown[])];
+                            const nextSets = [...(getValues("attributes.sets") ?? [])];
                             const setIndex = nextSets.findIndex((s) => isColorAttribute(String(s?.name || "")));
                             if (setIndex >= 0) {
                               const values = Array.isArray(nextSets[setIndex]?.values) ? nextSets[setIndex].values : [];
@@ -723,7 +723,7 @@ export function AttributesTab() {
                               return /^#[0-9a-f]{6}$/i.test(raw) ? raw : "#000000";
                             })()}
                             onChange={(e) => {
-                              const next = [...(getValues("colorVariants") as unknown[])];
+                              const next = [...(getValues("colorVariants") ?? [])];
                               next[idx] = { ...next[idx], colorCode: e.target.value };
                               setValue("colorVariants", next, { shouldDirty: true, shouldValidate: true });
                             }}
@@ -733,7 +733,7 @@ export function AttributesTab() {
                             className="h-8 flex-1"
                             value={String(cv?.colorCode ?? "")}
                             onChange={(e) => {
-                              const next = [...(getValues("colorVariants") as unknown[])];
+                              const next = [...(getValues("colorVariants") ?? [])];
                               next[idx] = { ...next[idx], colorCode: e.target.value };
                               setValue("colorVariants", next, { shouldDirty: true, shouldValidate: true });
                             }}
@@ -750,7 +750,7 @@ export function AttributesTab() {
                           className="h-8"
                           value={String(cv?.sku ?? "")}
                           onChange={(e) => {
-                            const next = [...(getValues("colorVariants") as unknown[])];
+                            const next = [...(getValues("colorVariants") ?? [])];
                             next[idx] = { ...next[idx], sku: e.target.value };
                             setValue("colorVariants", next, { shouldDirty: true, shouldValidate: true });
                           }}
@@ -765,7 +765,7 @@ export function AttributesTab() {
                           value={cv?.price ?? ""}
                           onChange={(e) => {
                             const raw = e.target.value;
-                            const next = [...(getValues("colorVariants") as unknown[])];
+                            const next = [...(getValues("colorVariants") ?? [])];
                             next[idx] = { ...next[idx], price: raw === "" ? undefined : Number(raw) };
                             setValue("colorVariants", next, { shouldDirty: true, shouldValidate: true });
                           }}
@@ -780,7 +780,7 @@ export function AttributesTab() {
                           value={cv?.stock ?? ""}
                           onChange={(e) => {
                             const raw = e.target.value;
-                            const next = [...(getValues("colorVariants") as unknown[])];
+                            const next = [...(getValues("colorVariants") ?? [])];
                             next[idx] = { ...next[idx], stock: raw === "" ? undefined : Number(raw) };
                             setValue("colorVariants", next, { shouldDirty: true, shouldValidate: true });
                           }}
@@ -799,7 +799,7 @@ export function AttributesTab() {
                               type="button"
                               className="absolute -top-2 -right-2 h-5 w-5 rounded-full bg-destructive text-white text-xs"
                               onClick={() => {
-                                const next = [...(getValues("colorVariants") as unknown[])];
+                                const next = [...(getValues("colorVariants") ?? [])];
                                 const imgs = Array.isArray(next[idx]?.images) ? next[idx].images : [];
                                 next[idx] = { ...next[idx], images: imgs.filter((u: string) => u !== url) };
                                 setValue("colorVariants", next, { shouldDirty: true, shouldValidate: true });
@@ -819,7 +819,7 @@ export function AttributesTab() {
                             if (!f) return;
                             const url = await uploadVariantImage(f);
                             if (!url) return;
-                            const next = [...(getValues("colorVariants") as unknown[])];
+                            const next = [...(getValues("colorVariants") ?? [])];
                             const imgs = Array.isArray(next[idx]?.images) ? next[idx].images : [];
                             next[idx] = { ...next[idx], images: Array.from(new Set([...imgs, url])) };
                             setValue("colorVariants", next, { shouldDirty: true, shouldValidate: true });

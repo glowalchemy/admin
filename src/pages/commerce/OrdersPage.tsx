@@ -44,6 +44,7 @@ type OrderDetailItem = {
   selectedImage?: string;
   shippingCharge?: number;
   isFlatShipping?: boolean;
+  product?: { id?: string; name?: string; slug?: string; image?: string } | null;
 };
 
 type OrderDetail = {
@@ -273,7 +274,7 @@ const OrdersPage = () => {
   const loadOrders = async () => {
     try {
       const response = await ordersAPI.getAllOrders();
-      if (response.success) {
+      if (response.success && Array.isArray(response.data)) {
         setOrdersState(response.data);
       }
     } catch (error) {
@@ -352,13 +353,21 @@ const OrdersPage = () => {
     },
     {
       key: 'shipping',
-      header: 'Shipping',
+      header: 'Shipping Fee',
       render: (order: Order) => formatMoney(Number(order.shipping ?? 0)),
     },
     {
       key: 'codCharge',
-      header: 'COD',
+      header: 'COD Fee',
       render: (order: Order) => formatMoney(Number(order.codCharge ?? 0)),
+    },
+    {
+      key: 'codCollectableAmount',
+      header: 'COD Collectable',
+      render: (order: Order) => {
+        const amt = Number((order as any).codCollectableAmount ?? 0);
+        return amt > 0 ? <span className="font-semibold text-amber-700">{formatMoney(amt)}</span> : '—';
+      },
     },
     {
       key: 'items',
@@ -890,16 +899,39 @@ const OrdersPage = () => {
                   <p className="font-medium">{selectedOrderDetails?.customer?.email || selectedOrder.email}</p>
                 </div>
                 <div className="space-y-1">
-                  <p className="text-sm text-muted-foreground">Total</p>
-                  <p className="font-medium">{formatMoney(Number(selectedOrderDetails?.total ?? selectedOrder.total))}</p>
+                  <p className="text-sm text-muted-foreground">Product Subtotal</p>
+                  <p className="font-medium">{formatMoney(Number((selectedOrderDetails as any)?.productSubtotal ?? (selectedOrderDetails as any)?.subtotal ?? 0))}</p>
                 </div>
                 <div className="space-y-1">
-                  <p className="text-sm text-muted-foreground">Shipping</p>
-                  <p className="font-medium">{formatMoney(Number((selectedOrderDetails as any)?.shipping ?? (selectedOrder as any)?.shipping ?? 0))}</p>
+                  <p className="text-sm text-muted-foreground">Discounts</p>
+                  <p className="font-medium">{formatMoney(Number((selectedOrderDetails as any)?.discount ?? 0))}</p>
                 </div>
                 <div className="space-y-1">
-                  <p className="text-sm text-muted-foreground">COD Charge</p>
-                  <p className="font-medium">{formatMoney(Number((selectedOrderDetails as any)?.codCharge ?? (selectedOrder as any)?.codCharge ?? 0))}</p>
+                  <p className="text-sm text-muted-foreground">GST Amount</p>
+                  <p className="font-medium">{formatMoney(Number((selectedOrderDetails as any)?.gstAmount ?? (selectedOrderDetails as any)?.tax ?? 0))}</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm text-muted-foreground">Shipping Fee</p>
+                  <p className="font-medium">{formatMoney(Number((selectedOrderDetails as any)?.shippingFee ?? (selectedOrderDetails as any)?.shipping ?? (selectedOrder as any)?.shipping ?? 0))}</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm text-muted-foreground">Additional COD Fee</p>
+                  <p className="font-medium">{formatMoney(Number((selectedOrderDetails as any)?.codFee ?? (selectedOrderDetails as any)?.codCharge ?? (selectedOrder as any)?.codCharge ?? 0))}</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm text-muted-foreground">Grand Total</p>
+                  <p className="font-bold">{formatMoney(Number((selectedOrderDetails as any)?.grandTotal ?? selectedOrderDetails?.total ?? selectedOrder.total))}</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm text-muted-foreground">COD Collectable Amount</p>
+                  <p className="font-bold text-amber-700">{formatMoney(Number((selectedOrderDetails as any)?.codCollectableAmount ?? 0))}</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm text-muted-foreground">Collection / Settlement</p>
+                  <div className="text-xs font-medium capitalize">
+                    <div>Collection: {String((selectedOrderDetails as any)?.paymentCollectionStatus || 'pending').replace(/_/g, ' ')}</div>
+                    <div className="text-muted-foreground">Settlement: {String((selectedOrderDetails as any)?.paymentSettlementStatus || 'unsettled').replace(/_/g, ' ')}</div>
+                  </div>
                 </div>
                 <div className="space-y-1">
                   <p className="text-sm text-muted-foreground">Payment Method</p>
@@ -943,8 +975,16 @@ const OrdersPage = () => {
                     {selectedOrderDetails.items.map((it) => (
                       <div key={`${it.productId}-${it.name}`} className="flex items-center gap-3">
                         <div className="h-12 w-12 rounded overflow-hidden bg-muted flex items-center justify-center">
-                          {(it.selectedImage || it.image) ? (
-                            <img src={(it.selectedImage || it.image) as string} alt={it.name} className="h-12 w-12 object-cover" />
+                          {(it.selectedImage || it.image || it.product?.image) ? (
+                            <img
+                              src={(it.selectedImage || it.image || it.product?.image) as string}
+                              alt={it.name}
+                              className="h-12 w-12 object-cover rounded"
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.style.display = 'none';
+                              }}
+                            />
                           ) : (
                             <div className="text-xs text-muted-foreground">No image</div>
                           )}

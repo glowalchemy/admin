@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { type AxiosResponse } from 'axios';
 import { API_ORIGIN } from '@/lib/apiClient';
 
 axios.defaults.baseURL = API_ORIGIN;
@@ -58,9 +58,10 @@ export const supportAPI = {
   },
 
   // Reply to a ticket (admin only)
-  replyToTicket: async (ticketId: string, replyData: { message?: string; [key: string]: unknown }) => {
+  replyToTicket: async (ticketId: string, replyData: string | { message?: string; [key: string]: unknown }) => {
     try {
-      const response = await axios.put(`/api/support/${ticketId}/reply`, replyData);
+      const payload = typeof replyData === 'string' ? { message: replyData } : replyData;
+      const response = await axios.put(`/api/support/${ticketId}/reply`, payload);
       return response.data;
     } catch (error) {
       console.error('Error replying to ticket:', error);
@@ -167,8 +168,8 @@ type OrdersAPI = {
   getAllOrders: (filters?: Record<string, string>) => Promise<ApiResult>;
   updateOrderStatus: (orderId: string, statusData: Record<string, string>) => Promise<ApiResult>;
   bulkUpdateOrderStatus: (payload: { ids?: string[]; status: string; currentStatus?: string; dateFrom?: string; dateTo?: string }) => Promise<ApiResult>;
-  downloadOrderReceipt: (orderId: string) => Promise<ApiResult>;
-  downloadOrdersReceipt: (payload: { ids: string[] }) => Promise<ApiResult>;
+  downloadOrderReceipt: (orderId: string) => Promise<AxiosResponse<BlobPart>>;
+  downloadOrdersReceipt: (payload: { ids: string[] }) => Promise<AxiosResponse<BlobPart>>;
   cancelOrder: (orderId: string, reason: string) => Promise<ApiResult>;
   addTracking: (orderId: string, trackingData: Record<string, string>) => Promise<ApiResult>;
   getOrderTracking: (orderId: string) => Promise<ApiResult>;

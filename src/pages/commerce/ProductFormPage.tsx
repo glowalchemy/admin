@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { ArrowLeft, Save, Plus, X, Image as ImageIcon, Upload } from 'lucide-react';
 import { getProducts, setProducts, Product, generateId, addAuditLog, getCategories, setCategories as saveCategories, Category } from '@/lib/mockData';
 import { useToast } from '@/hooks/use-toast';
-import ColorVariantManager from '@/features/products/components/ColorVariantManager';
+import { ColorVariantManager } from '@/features/products/components/ColorVariantManager';
 import AIDescriptionImprover from '@/components/AIDescriptionImprover';
 
 interface ProductMarketing {
@@ -60,6 +60,7 @@ const defaultProduct: Omit<Product, 'id' | 'createdAt'> & { marketing: ProductMa
   metaTitle: '',
   metaDescription: '',
   weight: 0,
+  shippingCharge: 0,
   dimensions: { length: 0, width: 0, height: 0 },
   badge: 'none',
   brand: '',

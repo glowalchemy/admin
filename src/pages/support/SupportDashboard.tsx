@@ -280,7 +280,7 @@ const SupportDashboard: React.FC = () => {
           onClick={loadTickets}
           className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
         >
-          <FiRefreshCw className="w-4 h-4" />
+          <RefreshCw className="w-4 h-4" />
           Refresh
         </button>
       </div>
@@ -624,7 +624,7 @@ const SupportDashboard: React.FC = () => {
                 }}
                 className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center gap-2"
               >
-                <FiReply className="w-4 h-4" />
+                <Reply className="w-4 h-4" />
                 Reply
               </button>
             </div>

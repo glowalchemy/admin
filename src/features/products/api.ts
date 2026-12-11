@@ -35,7 +35,7 @@ async function requestJson<T>(input: RequestInfo, init?: RequestInit): Promise<T
   return (await res.json()) as T;
 }
 
-interface RawProduct {
+interface RawProduct extends Partial<Product> {
   management?: ProductManagementFormValues;
   [key: string]: unknown;
 }
@@ -44,7 +44,7 @@ function applyManagementToProduct(product: RawProduct): Product {
   const management: ProductManagementFormValues | undefined = product?.management;
   if (!management) return product as unknown as Product;
 
-  const next: Record<string, unknown> = { ...product };
+  const next: RawProduct = { ...product };
 
   const basic = management.basic ?? ({} as Record<string, unknown>);
   const pricing = management.pricing ?? ({} as Record<string, unknown>);
@@ -63,8 +63,10 @@ function applyManagementToProduct(product: RawProduct): Product {
     next.stock = inventory.stockQuantity;
   }
 
-  if (typeof basic.status === "string" && basic.status) {
-    next.status = basic.status === "archived" ? "inactive" : basic.status;
+  if (basic.status === "archived") {
+    next.status = "inactive";
+  } else if (basic.status === "active" || basic.status === "inactive" || basic.status === "draft") {
+    next.status = basic.status;
   }
 
   if (typeof basic.shortDescription === "string") next.description = basic.shortDescription;
@@ -76,7 +78,12 @@ function applyManagementToProduct(product: RawProduct): Product {
 
   if (typeof shipping.weightKg === "number" && Number.isFinite(shipping.weightKg)) next.weight = shipping.weightKg;
   if (shipping.dimensionsCm && typeof shipping.dimensionsCm === "object") {
-    next.dimensions = shipping.dimensionsCm;
+    const dims = shipping.dimensionsCm as { length?: unknown; width?: unknown; height?: unknown };
+    next.dimensions = {
+      length: Number(dims.length ?? 0) || 0,
+      width: Number(dims.width ?? 0) || 0,
+      height: Number(dims.height ?? 0) || 0,
+    };
   }
 
   return next as Product;

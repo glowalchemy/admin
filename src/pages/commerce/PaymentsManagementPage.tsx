@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Search, Filter, CreditCard, Calendar, User, IndianRupee, ExternalLink, RefreshCw, Download, Truck } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { paymentAPI, type PaymentTransaction } from '@/api/payment';
+import { paymentAPI, directUpiAdminAPI, type PaymentTransaction } from '@/api/payment';
 import { payloadErrorMessage } from '@/lib/utils';
 
 type Payment = PaymentTransaction;
@@ -18,12 +18,20 @@ const PaymentsManagementPage = () => {
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [paymentMethodFilter, setPaymentMethodFilter] = useState<'all' | 'phonepe' | 'cod'>('all');
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState<'all' | 'direct_upi' | 'phonepe' | 'cod'>('all');
   const [currentPage, setCurrentPage] = useState(1);
 
-  const [payments, setPayments] = useState<Payment[]>([]); 
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [reconcileTarget, setReconcileTarget] = useState<Payment | null>(null);
+  const [reconcileAction, setReconcileAction] = useState<'confirm' | 'reject'>('confirm');
+  const [reconcileUtr, setReconcileUtr] = useState('');
+  const [reconcileAmount, setReconcileAmount] = useState('');
+  const [reconcileVpa, setReconcileVpa] = useState('');
+  const [reconcileEvidence, setReconcileEvidence] = useState('');
+  const [reconcileReason, setReconcileReason] = useState('');
+  const [reconcileSubmitting, setReconcileSubmitting] = useState(false);
 
-  const loadPayments = async (status?: string, method?: 'all' | 'phonepe' | 'cod') => {
+  const loadPayments = async (status?: string, method?: 'all' | 'direct_upi' | 'phonepe' | 'cod') => {
     const filters: any = {};
     if (status && status !== 'all') filters.status = status;
     if (method && method !== 'all') filters.paymentMethod = method;
@@ -62,6 +70,46 @@ const PaymentsManagementPage = () => {
 
   const isCod = (p: Payment) => String(p.paymentMethod || '').toLowerCase() === 'cod';
   const isPhonePe = (p: Payment) => String(p.paymentMethod || '').toLowerCase() === 'phonepe';
+  const isDirectUpi = (p: Payment) => String(p.paymentMethod || '').toLowerCase() === 'direct_upi';
+
+  const handleOpenReconcile = (payment: Payment) => {
+    setReconcileTarget(payment);
+    setReconcileAction('confirm');
+    setReconcileUtr(payment.paymentReference || payment.verifiedUTR || '');
+    setReconcileAmount(String(payment.amount ?? ''));
+    setReconcileVpa('');
+    setReconcileEvidence('');
+    setReconcileReason('');
+  };
+
+  const handleSubmitReconcile = async () => {
+    if (!reconcileTarget) return;
+    setReconcileSubmitting(true);
+    try {
+      const resp = await directUpiAdminAPI.reconcile(reconcileTarget.id, {
+        action: reconcileAction,
+        utr: reconcileAction === 'confirm' ? reconcileUtr.trim() : undefined,
+        confirmedAmount: reconcileAction === 'confirm' ? Number(reconcileAmount) : undefined,
+        recipientVpa: reconcileAction === 'confirm' ? reconcileVpa.trim() : undefined,
+        bankEvidence: reconcileEvidence.trim(),
+        reason: reconcileReason.trim(),
+      });
+      toast({
+        title: reconcileAction === 'confirm' ? 'Payment reconciled & confirmed' : 'Payment rejected',
+        description: resp?.message || 'Reconciliation recorded.',
+      });
+      setReconcileTarget(null);
+      await loadPayments(statusFilter, paymentMethodFilter);
+    } catch (err: any) {
+      toast({
+        title: 'Reconciliation failed',
+        description: payloadErrorMessage(err?.response?.data, err?.message || 'Unable to reconcile payment.'),
+        variant: 'destructive',
+      });
+    } finally {
+      setReconcileSubmitting(false);
+    }
+  };
 
   const handleRefresh = async () => {
     try {
@@ -225,13 +273,14 @@ const PaymentsManagementPage = () => {
               </div>
             </div>
             <div className="flex gap-2">
-              <Select value={paymentMethodFilter} onValueChange={(v) => setPaymentMethodFilter(v as 'all' | 'phonepe' | 'cod')}>
+              <Select value={paymentMethodFilter} onValueChange={(v) => setPaymentMethodFilter(v as 'all' | 'direct_upi' | 'phonepe' | 'cod')}>
                 <SelectTrigger className="w-[150px]">
                   <CreditCard className="mr-2 h-4 w-4" />
                   <SelectValue placeholder="Method" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Methods</SelectItem>
+                  <SelectItem value="direct_upi">Direct UPI</SelectItem>
                   <SelectItem value="phonepe">PhonePe</SelectItem>
                   <SelectItem value="cod">COD</SelectItem>
                 </SelectContent>
@@ -241,10 +290,12 @@ const PaymentsManagementPage = () => {
                   <Filter className="mr-2 h-4 w-4" />
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
-                <SelectContent>
+                  <SelectContent>
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="completed">Completed</SelectItem>
+                  <SelectItem value="under_review">Under Review</SelectItem>
                   <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="expired">Expired</SelectItem>
                   <SelectItem value="failed">Failed</SelectItem>
                   <SelectItem value="refunded">Refunded</SelectItem>
                 </SelectContent>
@@ -314,6 +365,27 @@ const PaymentsManagementPage = () => {
                     <div className="space-y-1">
                       <div className="text-sm text-muted-foreground">Payment ID</div>
                       <div className="font-mono text-sm">{payment.transactionId}</div>
+                    </div>
+                  )}
+                  {isDirectUpi(payment) && (
+                    <div className="space-y-1">
+                      <div className="text-sm text-muted-foreground">Direct UPI</div>
+                      <div className="font-mono text-xs">
+                        UTR: {payment.verifiedUTR || payment.paymentReference || 'Not submitted'}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        Source: {payment.verificationSource || 'none'}
+                      </div>
+                      {['pending', 'processing', 'under_review', 'expired'].includes(payment.status) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="mt-1"
+                          onClick={() => handleOpenReconcile(payment)}
+                        >
+                          Reconcile
+                        </Button>
+                      )}
                     </div>
                   )}
                   {isPhonePe(payment) && (payment.paymentMode || payment.payerVpa) && (
@@ -550,6 +622,90 @@ const PaymentsManagementPage = () => {
                   })()}
                 </div>
               )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+      {/* Direct UPI Bank Reconciliation Dialog */}
+      <Dialog open={!!reconcileTarget} onOpenChange={(open) => { if (!open) setReconcileTarget(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reconcile Direct UPI Payment</DialogTitle>
+          </DialogHeader>
+          {reconcileTarget && (
+            <div className="space-y-4">
+              <div className="text-sm text-muted-foreground">
+                Ref: <span className="font-mono">{reconcileTarget.merchantTransactionId}</span> ·{' '}
+                <span className="font-semibold text-foreground">
+                  {formatCurrency(reconcileTarget.amount, reconcileTarget.currency)}
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Action</Label>
+                <Select value={reconcileAction} onValueChange={(v) => setReconcileAction(v as 'confirm' | 'reject')}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="confirm">Confirm (Bank Credit Verified)</SelectItem>
+                    <SelectItem value="reject">Reject (Payment Not Received)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {reconcileAction === 'confirm' && (
+                <>
+                  <div className="space-y-1.5">
+                    <Label>Verified 12-Digit UTR</Label>
+                    <Input
+                      value={reconcileUtr}
+                      onChange={(e) => setReconcileUtr(e.target.value)}
+                      placeholder="12-digit UTR from bank statement"
+                      maxLength={12}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1.5">
+                      <Label>Confirmed Amount (₹)</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={reconcileAmount}
+                        onChange={(e) => setReconcileAmount(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Recipient VPA</Label>
+                      <Input
+                        value={reconcileVpa}
+                        onChange={(e) => setReconcileVpa(e.target.value)}
+                        placeholder="merchant@bank"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+              <div className="space-y-1.5">
+                <Label>Bank-Side Evidence Reference</Label>
+                <Input
+                  value={reconcileEvidence}
+                  onChange={(e) => setReconcileEvidence(e.target.value)}
+                  placeholder="e.g. HDFC stmt ref / bank txn ID"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Audit Reason</Label>
+                <Input
+                  value={reconcileReason}
+                  onChange={(e) => setReconcileReason(e.target.value)}
+                  placeholder="Reason for manual reconciliation"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setReconcileTarget(null)}>Cancel</Button>
+                <Button onClick={handleSubmitReconcile} disabled={reconcileSubmitting}>
+                  {reconcileSubmitting ? 'Saving...' : 'Submit Reconciliation'}
+                </Button>
+              </div>
             </div>
           )}
         </DialogContent>
